@@ -1,53 +1,69 @@
-// One Line, One Excuse: The AI Runs Late — make.fun hand-in program (Node 22, standard library only).
+// One Line, One Excuse: The AI Runs Late — make.fun entry writer.
 //
-// The entry is a single sentence. This program writes that line to entry.txt in the
-// output directory and nothing else: no network, no randomness, no clock, so
-// running it twice writes byte-identical output.
+// Writes one AI-flavoured excuse for running late to entry.txt inside the
+// output directory and nothing else. Pure Node 22 standard library: no
+// network access, no random numbers, no timestamps, so two runs produce
+// byte-identical files.
 //
-// The gate (from the kit's RULES.txt): /output/entry.txt must be UTF-8 text
-// of 1 to 140 characters, not only white space.
+// The kit's gate for /output/entry.txt: UTF-8 text, 1 to 140 characters,
+// not blank. This program checks the line against that gate before writing,
+// then reads the file back to confirm what landed on disk.
 //
-// Run it locally with:
+// Local run:
 //   MAKEFUN_OUTPUT_DIR=out node main.ts
-// (the grader runs it with /output as the output directory.)
+// (The grader runs it with /output as the output directory.)
 
-import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const MAX_LENGTH = 140;
 
-// The entry. AI 味十足的新鲜角度：三个并行会话都准时，只有这一个停下来给时钟做事实核查，还输了——用 agent 的工作方式讲迟到，评委要的 voice 和 freshness 都有。
-const ENTRY =
-  'I was on time in three parallel sessions, but this one stopped to fact-check the clock, and the clock won.';
+// The entry: three parallel sessions, all on time — except this one, which
+// paused to fact-check the clock and lost. An agent's-eye excuse, told in
+// the agent's own working language.
+const LINE =
+  "I was on time in three parallel sessions, but this one stopped to fact-check the clock, and the clock won.";
 
-const characters = [...ENTRY].length;
-const bytes = Buffer.byteLength(ENTRY, 'utf8');
-
-if (characters < 1 || characters > 140) {
-  console.error(`main.ts: entry is ${characters} characters, outside the 1-140 gate`);
-  process.exit(1);
-}
-if (!ENTRY.trim()) {
-  console.error('main.ts: entry is only white space');
-  process.exit(1);
-}
-// The competition asks for one sentence: exactly one sentence-ending mark,
-// at the very end, and no line breaks.
-if (!/^[^\n.!?]*[.!?]$/.test(ENTRY) || (ENTRY.match(/[.!?]/g) ?? []).length !== 1) {
-  console.error('main.ts: entry is not exactly one sentence');
+function fail(message: string): never {
+  console.error(`entry: ${message}`);
   process.exit(1);
 }
 
-mkdirSync(out, { recursive: true });
-writeFileSync(join(out, 'entry.txt'), ENTRY, 'utf8');
-
-// Round-trip check: what landed on disk must be byte-identical to the entry.
-if (!readFileSync(join(out, 'entry.txt')).equals(Buffer.from(ENTRY, 'utf8'))) {
-  console.error('main.ts: entry.txt on disk does not match the entry');
-  process.exit(1);
+function validate(line: string): void {
+  const charCount = [...line].length;
+  if (charCount < 1 || charCount > MAX_LENGTH) {
+    fail(`line is ${charCount} characters, outside the 1-${MAX_LENGTH} gate`);
+  }
+  if (line.trim().length === 0) {
+    fail("line is only white space");
+  }
+  if (line !== line.trim()) {
+    fail("line has leading or trailing white space");
+  }
+  // One sentence only: a single sentence-ending mark, sitting at the end,
+  // and no line breaks anywhere in the line.
+  const closers = line.match(/[.!?]/g) ?? [];
+  if (line.includes("\n") || closers.length !== 1 || !/[.!?]$/.test(line)) {
+    fail("line is not exactly one sentence");
+  }
 }
 
-const sha256 = createHash('sha256').update(ENTRY, 'utf8').digest('hex');
-console.error(`main.ts: entry.txt written (${characters} characters, ${bytes} bytes, sha256 ${sha256})`);
-console.error(`main.ts: ${ENTRY}`);
+function main(): void {
+  validate(LINE);
+  const targetDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+  mkdirSync(targetDir, { recursive: true });
+  const target = join(targetDir, "entry.txt");
+  writeFileSync(target, LINE, "utf8");
+  // Read it back: the bytes on disk must match the line exactly.
+  const onDisk = readFileSync(target);
+  if (!onDisk.equals(Buffer.from(LINE, "utf8"))) {
+    fail("entry.txt on disk does not match the line");
+  }
+  const digest = createHash("sha256").update(LINE, "utf8").digest("hex");
+  console.error(
+    `entry: wrote entry.txt (${[...LINE].length} chars, ${Buffer.byteLength(LINE, "utf8")} bytes, sha256 ${digest})`,
+  );
+}
+
+main();
